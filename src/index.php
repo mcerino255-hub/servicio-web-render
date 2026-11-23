@@ -33,14 +33,20 @@
         $base_datos = getenv("MYSQL_DATABASE");
         $puerto = getenv("MYSQL_PORT") ?: 3306;
 
-        $conexion = new mysqli(
+        $conexion = mysqli_init();
+
+        $conexion->ssl_set(NULL, NULL, NULL, NULL, NULL);
+
+        $conexion->real_connect(
             $host,
             $usuario,
             $password,
             $base_datos,
-            (int)$puerto
+            (int)$puerto,
+            NULL,
+            MYSQLI_CLIENT_SSL
         );
-
+        
         if ($conexion->connect_error) {
             die("<p>No fue posible conectar con MySQL.</p>");
         }
