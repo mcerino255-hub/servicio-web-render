@@ -14,9 +14,27 @@ $mensaje = '';
 $tipoMensaje = '';
 
 try {
-    $conexion = new mysqli($host, $user, $password, $database, $port);
-    $conexion->set_charset("utf8mb4");
+    $conexion = mysqli_init();
 
+$usarSSL = getenv('MYSQL_SSL') === 'true';
+
+if ($usarSSL) {
+    $conexion->ssl_set(null, null, null, null, null);
+}
+
+$opciones = $usarSSL ? MYSQLI_CLIENT_SSL : 0;
+
+$conexion->real_connect(
+    $host,
+    $user,
+    $password,
+    $database,
+    $port,
+    null,
+    $opciones
+);
+
+$conexion->set_charset("utf8mb4");
     // Crear tabla si no existe
     $conexion->query("
         CREATE TABLE IF NOT EXISTS registros_comunitarios (
