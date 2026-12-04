@@ -1,5 +1,6 @@
 ```php
 <?php
+require __DIR__ . '/vendor/autoload.php';
 // ============================================
 // CONEXIÓN A MYSQL
 // ============================================
@@ -128,6 +129,76 @@ $conexion->set_charset("utf8mb4");
 
                 $mensaje = "Registro eliminado correctamente.";
                 $tipoMensaje = "success";
+            }
+        }
+        // ============================================
+        // ENVIAR CORREO
+        // ============================================
+
+        if ($accion === 'enviar_correo') {
+
+            $id = (int)($_POST['id'] ?? 0);
+
+            if ($id > 0) {
+
+                $stmt = $conexion->prepare("
+                    SELECT nombre, email
+                    FROM registros_comunitarios
+                    WHERE id = ?
+                ");
+
+                $stmt->bind_param("i", $id);
+                $stmt->execute();
+
+                $persona = $stmt->get_result()->fetch_assoc();
+                $stmt->close();
+
+                if ($persona) {
+
+                    $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
+
+                    try {
+                        $mail->isSMTP();
+                        $mail->Host = getenv('SMTP_HOST');
+                        $mail->SMTPAuth = true;
+                        $mail->Username = getenv('SMTP_USER');
+                        $mail->Password = getenv('SMTP_PASSWORD');
+                        $mail->SMTPSecure = \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
+                        $mail->Port = (int)(getenv('SMTP_PORT') ?: 587);
+                        $mail->CharSet = 'UTF-8';
+
+                        $mail->setFrom(getenv('SMTP_USER'), 'Portal de Registro Comunitario');
+                        $mail->addAddress($persona['email'], $persona['nombre']);
+
+                        $mail->isHTML(true);
+                        $mail->Subject = 'Mensaje del Portal de Registro Comunitario';
+                        $mail->Body = '
+                            <h2>Hola, ' . htmlspecialchars($persona['nombre'], ENT_QUOTES, 'UTF-8') . '</h2>
+                            <p>Te enviamos un saludo desde el Portal de Registro Comunitario.</p>
+                            <p>Gracias por formar parte de nuestra comunidad.</p>
+                        ';
+
+                        $mail->AltBody = 'Hola, ' . $persona['nombre'] . '. Te enviamos un saludo desde el Portal de Registro Comunitario.';
+
+                        $mail->send();
+
+                        $mensaje = "Correo enviado correctamente a " . $persona['email'];
+                        $tipoMensaje = "success";
+
+                    } catch (\PHPMailer\PHPMailer\Exception $e) {
+                        error_log($mail->ErrorInfo);
+                        $mensaje = "No se pudo enviar el correo. Verifica la configuración SMTP.";
+                        $tipoMensaje = "error";
+                    }
+
+                } else {
+                    $mensaje = "No se encontró el registro seleccionado.";
+                    $tipoMensaje = "error";
+                }
+
+            } else {
+                $mensaje = "Identificador de registro no válido.";
+                $tipoMensaje = "error";
             }
         }
     }
@@ -357,12 +428,21 @@ function escapar($valor) {
 
                                     <form method="POST" onsubmit="return confirm('¿Deseas eliminar este registro?');">
                                         <input type="hidden" name="accion" value="eliminar">
+
                                         <input type="hidden" name="id" value="<?= escapar($persona['id']) ?>">
 
                                         <button type="submit" class="btn-small red">
                                             <i class="material-icons">delete</i>
                                         </button>
                                     </form>
+<form method="POST" onsubmit="return confirm('¿Deseas enviar un correo a esta persona?');">
+    <input type="hidden" name="accion" value="enviar_correo">
+    <input type="hidden" name="id" value="<?= escapar($persona['id']) ?>">
+
+    <button type="submit" class="btn-small green" title="Enviar correo">
+        <i class="material-icons">email</i>
+    </button>
+</form>
 
                                 </div>
                             </td>
