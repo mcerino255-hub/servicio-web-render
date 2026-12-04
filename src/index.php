@@ -155,42 +155,79 @@ $conexion->set_charset("utf8mb4");
 
                 if ($persona) {
 
-                    $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
-
                     try {
-                        $mail->isSMTP();
-                        $mail->Host = getenv('SMTP_HOST');
-                        $mail->SMTPAuth = true;
-                        $mail->Username = getenv('SMTP_USER');
-                        $mail->Password = getenv('SMTP_PASSWORD');
-                        $mail->SMTPSecure = \PHPMailer\PHPMailer\PHPMailer::ENCRYPTION_STARTTLS;
-                        $mail->Port = (int)(getenv('SMTP_PORT') ?: 587);
-                        $mail->CharSet = 'UTF-8';
 
-                        $mail->setFrom(getenv('SMTP_USER'), 'Portal de Registro Comunitario');
-                        $mail->addAddress($persona['email'], $persona['nombre']);
+                        $apiKey = getenv('BREVO_API_KEY');
+                        $senderEmail = getenv('BREVO_SENDER_EMAIL');
 
-                        $mail->isHTML(true);
-                        $mail->Subject = 'Mensaje del Portal de Registro Comunitario';
-                        $mail->Body = '
-                            <h2>Hola, ' . htmlspecialchars($persona['nombre'], ENT_QUOTES, 'UTF-8') . '</h2>
-                            <p>Te enviamos un saludo desde el Portal de Registro Comunitario.</p>
-                            <p>Gracias por formar parte de nuestra comunidad.</p>
-                        ';
+                        if (!$apiKey || !$senderEmail) {
+                            throw new Exception('Falta configurar la API de Brevo.');
+                        }
 
-                        $mail->AltBody = 'Hola, ' . $persona['nombre'] . '. Te enviamos un saludo desde el Portal de Registro Comunitario.';
+                        $datosCorreo = [
+                            'sender' => [
+                                'name' => 'Portal de Registro Comunitario',
+                                'email' => $senderEmail
+                            ],
+                            'to' => [
+                                [
+                                    'email' => $persona['email'],
+                                    'name' => $persona['nombre']
+                                ]
+                            ],
+                            'subject' => 'Mensaje del Portal de Registro Comunitario',
+                            'htmlContent' => '
+                                <h2>Hola, ' . htmlspecialchars($persona['nombre'], ENT_QUOTES, 'UTF-8') . '</h2>
+                                <p>Te enviamos un saludo desde el Portal de Registro Comunitario.</p>
+                                <p>Gracias por formar parte de nuestra comunidad.</p>
+                            ',
+                            'textContent' => 'Hola, ' . $persona['nombre'] . '. Te enviamos un saludo desde el Portal de Registro Comunitario.'
+                        ];
 
-                        $mail->send();
+                        $opciones = [
+                            'http' => [
+                                'header' => [
+                                    'accept: application/json',
+                                    'api-key: ' . $apiKey,
+                                    'content-type: application/json'
+                                ],
+                                'method' => 'POST',
+                                'content' => json_encode($datosCorreo),
+                                'ignore_errors' => true,
+                                'timeout' => 20
+                            ]
+                        ];
 
-                        $mensaje = "Correo enviado correctamente a " . $persona['email'];
-                        $tipoMensaje = "success";
+                        $contexto = stream_context_create($opciones);
 
-                    } catch (\PHPMailer\PHPMailer\Exception $e) {
-                        error_log($mail->ErrorInfo);
-                        $mensaje = "No se pudo enviar el correo. Verifica la configuración SMTP.";
+                        $respuesta = file_get_contents(
+                            'https://api.brevo.com/v3/smtp/email',
+                            false,
+                            $contexto
+                        );
+
+                        $codigoHTTP = 0;
+
+                        foreach ($http_response_header as $encabezado) {
+                            if (preg_match('/^HTTP\/\S+\s+(\d+)/', $encabezado, $coincidencia)) {
+                                $codigoHTTP = (int)$coincidencia[1];
+                            }
+                        }
+
+                        if ($respuesta !== false && $codigoHTTP >= 200 && $codigoHTTP < 300) {
+                            $mensaje = "Correo enviado correctamente a " . $persona['email'];
+                            $tipoMensaje = "success";
+                        } else {
+                            error_log('Error Brevo HTTP: ' . $codigoHTTP . ' Respuesta: ' . $respuesta);
+                            $mensaje = "No se pudo enviar el correo. Verifica la configuración de Brevo.";
+                            $tipoMensaje = "error";
+                        }
+
+                    } catch (\Throwable $e) {
+                        error_log('Error de envío: ' . $e->getMessage());
+                        $mensaje = "Ocurrió un error al intentar enviar el correo.";
                         $tipoMensaje = "error";
                     }
-
                 } else {
                     $mensaje = "No se encontró el registro seleccionado.";
                     $tipoMensaje = "error";
